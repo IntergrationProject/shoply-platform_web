@@ -1,5 +1,12 @@
 const mongoose = require('mongoose');
-require('dotenv').config();
+const dns = require('dns');
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+
+const currentDns = dns.getServers();
+if (currentDns.length > 0 && currentDns.every((ip) => ip === '127.0.0.1' || ip === '::1')) {
+  dns.setServers(['8.8.8.8', '1.1.1.1']);
+}
 
 async function testConnection() {
   console.log('⏳ Test de connexion à MongoDB Atlas en cours...');

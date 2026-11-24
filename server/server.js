@@ -2,6 +2,7 @@ const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
 const connectDB = require('./config/db');
+const Upload = require('./models/Upload');
 const fs = require('fs');
 const path = require('path');
 const authRoutes = require('./routes/authRoutes');
@@ -53,8 +54,22 @@ app.use((req, res, next) => {
   next();
 });
 
-// Servir les images téléversées localement
+// Servir les images téléversées (disque local puis MongoDB Atlas en secours persistant)
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.get('/uploads/:filename', async (req, res) => {
+  try {
+    const doc = await Upload.findOne({ filename: req.params.filename });
+    if (!doc) {
+      return res.status(404).json({ success: false, message: 'Image introuvable' });
+    }
+    res.setHeader('Content-Type', doc.contentType || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.send(doc.data);
+  } catch (error) {
+    console.error('Erreur lecture image MongoDB:', error.message);
+    return res.status(500).json({ success: false, message: 'Erreur lecture image' });
+  }
+});
 
 // Healthcheck pour le serveur cloud (Render / Railway)
 app.get('/api/health', (req, res) => {
