@@ -2,12 +2,19 @@ const express = require('express');
 const router = express.Router();
 const {
   register, login, getMe, updateProfile, changePassword,
+  forgotPassword, verifyResetOtp, resetPasswordWithOtp,
+  verifyResetToken, resetPassword,
   addAddress, updateAddress, deleteAddress, sessionEvents
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 
 router.post('/register', register);
 router.post('/login', login);
+router.post('/forgot-password', forgotPassword);
+router.post('/verify-reset-otp', verifyResetOtp);
+router.post('/reset-password-otp', resetPasswordWithOtp);
+router.get('/reset-password/:token', verifyResetToken);
+router.post('/reset-password/:token', resetPassword);
 router.get('/session-events', sessionEvents);
 router.get('/me', protect, getMe);
 router.put('/me', protect, updateProfile);

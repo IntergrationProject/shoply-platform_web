@@ -39,7 +39,10 @@ const userSchema = new mongoose.Schema({
     instructions: { type: String, default: '' },
     estDefaut: { type: Boolean, default: false }
   }],
-  actif: { type: Boolean, default: true }   // l'admin pourra désactiver un compte
+  actif: { type: Boolean, default: true },   // l'admin pourra désactiver un compte
+  resetPasswordToken: { type: String, select: false },
+  resetPasswordExpires: { type: Date, select: false },
+  resetPasswordAttempts: { type: Number, default: 0, select: false }
 }, { timestamps: true });
 
 // Méthode pour comparer les mots de passe (toujours nécessaire pour le login)

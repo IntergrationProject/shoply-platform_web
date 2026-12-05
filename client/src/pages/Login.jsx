@@ -68,6 +68,16 @@ export default function Login() {
           Connexion
         </h2>
 
+        {/* Message de succès (ex: après réinitialisation du mot de passe) */}
+        {location.state?.successMessage && !error && (
+          <p style={{
+            color: '#166534', background: '#dcfce7', border: '1px solid #bbf7d0',
+            padding: 12, borderRadius: 8, textAlign: 'center', marginBottom: 20, fontSize: 14, fontWeight: 500
+          }}>
+            {location.state.successMessage}
+          </p>
+        )}
+
         {/* Message envoyé par le bouton "Commander" ou le panier */}
         {location.state?.message && !error && (
           <p style={{
@@ -102,8 +112,18 @@ export default function Login() {
             value={form.motDePasse}
             onChange={e => setForm({ ...form, motDePasse: e.target.value })}
             required
-            style={inputStyle}
+            style={{ ...inputStyle, marginBottom: 8 }}
           />
+
+          <div style={{ textAlign: 'right', marginBottom: 16 }}>
+            <Link
+              to="/forgot-password"
+              state={{ email: form.email }}
+              style={{ color: '#E11D48', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}
+            >
+              Mot de passe oublié ?
+            </Link>
+          </div>
 
           <button
             type="submit"
