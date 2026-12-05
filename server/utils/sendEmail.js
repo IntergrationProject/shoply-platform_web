@@ -153,15 +153,31 @@ const sendEmail = async ({ to, subject, text, html }) => {
     };
     const response = await fetch(process.env.EMAIL_WEBHOOK_URL.trim(), {
       method: 'POST',
+      redirect: 'follow',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
 
+    const rawBody = await response.text().catch(() => '');
     if (!response.ok) {
-      const errBody = await response.text().catch(() => '');
-      throw new Error(`Erreur envoi email Webhook (${response.status}): ${errBody}`);
+      throw new Error(`Erreur envoi email Webhook (${response.status}): ${rawBody.slice(0, 200)}`);
     }
-    return { provider: 'webhook', messageId: null };
+
+    let parsed = null;
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      if (/<html/i.test(rawBody)) {
+        throw new Error(
+          "Webhook HTTPS mal configuré (page HTML reçue au lieu de JSON : vérifiez que l'accès Google Apps Script est réglé sur 'Tout le monde')."
+        );
+      }
+    }
+    if (parsed && parsed.ok === false) {
+      throw new Error(`Erreur Webhook email : ${parsed.error || 'échec inconnu'}`);
+    }
+
+    return { provider: 'webhook', messageId: parsed?.messageId || null };
   }
 
   // 4) Option SMTP standard via Nodemailer (fonctionne en local et sur Render payant)
