@@ -46,20 +46,45 @@ const createSmtpTransporter = () => {
   });
 };
 
+const getSenderObject = () => {
+  const raw = getFromAddress();
+  const match = raw.match(/^(?:"?([^"]*)"?\s*)?<([^>]+)>$/);
+  if (match) {
+    return {
+      name: (match[1] || 'Shoply').trim(),
+      email: match[2].trim()
+    };
+  }
+  return { name: 'Shoply', email: raw.trim() };
+};
+
 const logEmailConfigStatus = () => {
+  if (process.env.BREVO_API_KEY) {
+    console.log('✅ [Email] Fournisseur configuré : Brevo HTTP API (HTTPS 443)');
+    return;
+  }
   if (process.env.RESEND_API_KEY) {
-    console.log('✅ [Email] Fournisseur configuré : Resend API');
+    console.log('✅ [Email] Fournisseur configuré : Resend HTTP API (HTTPS 443)');
+    return;
+  }
+  if (process.env.EMAIL_WEBHOOK_URL) {
+    console.log('✅ [Email] Fournisseur configuré : Webhook HTTPS (HTTPS 443)');
     return;
   }
   if (process.env.SMTP_USER && process.env.SMTP_PASS) {
     const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
     const port = Number(process.env.SMTP_PORT) || 465;
     console.log(`✅ [Email] SMTP configuré (${host}:${port})`);
+    if (isProduction() && process.env.RENDER) {
+      console.warn(
+        '⚠️ [Email] Render Free bloque les ports SMTP sortants (25/465/587). Utilisez BREVO_API_KEY, RESEND_API_KEY ou EMAIL_WEBHOOK_URL (HTTPS 443) pour éviter les timeouts.'
+      );
+    }
     return;
   }
   if (isProduction()) {
     console.error(
-      "⚠️ [Email] SMTP non configuré en production : définissez SMTP_HOST, SMTP_PORT, SMTP_USER et SMTP_PASS (ou RESEND_API_KEY) dans vos variables d'environnement."
+      "⚠️ [Email] Aucun fournisseur email configuré en production : définissez BREVO_API_KEY (recommandé sur Render Free), RESEND_API_KEY, EMAIL_WEBHOOK_URL ou SMTP_USER/SMTP_PASS."
     );
   } else {
     console.warn(
@@ -71,7 +96,34 @@ const logEmailConfigStatus = () => {
 const sendEmail = async ({ to, subject, text, html }) => {
   const from = getFromAddress();
 
-  // 1) Option API HTTP Resend (recommandée si SMTP bloqué)
+  // 1) Option API HTTP Brevo (recommandée sur Render Free : HTTPS 443, gratuit, envoie vers tout email)
+  if (process.env.BREVO_API_KEY) {
+    const sender = getSenderObject();
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': process.env.BREVO_API_KEY.trim(),
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: to }],
+        subject,
+        textContent: text,
+        htmlContent: html
+      })
+    });
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      throw new Error(`Erreur envoi email Brevo (${response.status}): ${errBody}`);
+    }
+    const data = await response.json().catch(() => ({}));
+    return { provider: 'brevo', messageId: data.messageId || null };
+  }
+
+  // 2) Option API HTTP Resend (HTTPS 443)
   if (process.env.RESEND_API_KEY) {
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -90,7 +142,29 @@ const sendEmail = async ({ to, subject, text, html }) => {
     return { provider: 'resend', messageId: data.id || null };
   }
 
-  // 2) Option SMTP standard via Nodemailer (Gmail App Password, Brevo, Outlook, etc.)
+  // 3) Option Webhook HTTPS (ex: Google Apps Script sur votre compte Gmail, port 443)
+  if (process.env.EMAIL_WEBHOOK_URL) {
+    const payload = {
+      to,
+      subject,
+      text,
+      html,
+      ...(process.env.EMAIL_WEBHOOK_SECRET ? { secret: process.env.EMAIL_WEBHOOK_SECRET.trim() } : {})
+    };
+    const response = await fetch(process.env.EMAIL_WEBHOOK_URL.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      throw new Error(`Erreur envoi email Webhook (${response.status}): ${errBody}`);
+    }
+    return { provider: 'webhook', messageId: null };
+  }
+
+  // 4) Option SMTP standard via Nodemailer (fonctionne en local et sur Render payant)
   const smtpTransporter = createSmtpTransporter();
   if (smtpTransporter) {
     const info = await smtpTransporter.sendMail({ from, to, subject, text, html });
