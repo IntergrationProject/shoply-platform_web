@@ -1,6 +1,7 @@
 const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const Upload = require('./models/Upload');
 const fs = require('fs');
@@ -29,7 +30,10 @@ connectDB().catch((err) => {
 const app = express();
 
 app.set('trust proxy', 1);
-app.use(cors());
+const corsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+  : null;
+app.use(cors(corsOrigins && corsOrigins.length > 0 ? { origin: corsOrigins, credentials: true } : {}));
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ limit: '20mb', extended: true }));
 
@@ -39,12 +43,15 @@ app.use((req, res, next) => {
   res.json = (body) => {
     if (body && typeof body === 'object') {
       const serialized = JSON.stringify(body);
-      if (serialized && serialized.includes('http://localhost:5000/uploads/')) {
+      if (
+        serialized &&
+        (serialized.includes('http://localhost:5000/uploads/') ||
+          serialized.includes('http://127.0.0.1:5000/uploads/'))
+      ) {
         const currentBase = `${req.protocol}://${req.get('host')}`;
-        const updated = serialized.replaceAll(
-          'http://localhost:5000/uploads/',
-          `${currentBase}/uploads/`
-        );
+        const updated = serialized
+          .replaceAll('http://localhost:5000/uploads/', `${currentBase}/uploads/`)
+          .replaceAll('http://127.0.0.1:5000/uploads/', `${currentBase}/uploads/`);
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         return res.send(updated);
       }
@@ -73,7 +80,12 @@ app.get('/uploads/:filename', async (req, res) => {
 
 // Healthcheck pour le serveur cloud (Render / Railway)
 app.get('/api/health', (req, res) => {
-  res.json({ message: 'API E-commerce active', status: 'OK' });
+  const dbStates = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
+  res.json({
+    message: 'API E-commerce active',
+    status: 'OK',
+    database: dbStates[mongoose.connection.readyState] || 'unknown'
+  });
 });
 
 // Routes API
